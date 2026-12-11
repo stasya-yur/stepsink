@@ -41,6 +41,7 @@
                 <button class="tab-btn" onclick="switchTab('senior', this)">Старша</button>
                 <hr>
                 <button class="tab-btn" onclick="switchTab('stats', this)"><i class="fa-solid fa-chart-pie"></i> Статистичні дані</button>
+                <button class="tab-btn" onclick="switchTab('newcomers', this)"><i class="fa-solid fa-user-plus"></i> Новоприбулі (н/п)</button>
                 <button class="tab-btn" onclick="switchTab('social', this)"><i class="fa-solid fa-hand-holding-heart"></i> Соціально незахищені</button>
                 <button class="tab-btn" onclick="switchTab('oop', this)"><i class="fa-solid fa-child-reaching"></i> ООП</button>
                 <hr>
@@ -723,7 +724,7 @@
             const filterPanel = document.getElementById('filter-controls-panel');
             const groupFilterBox = document.getElementById('filter-group-box');
 
-            if (currentTab === 'stats') {
+            if (currentTab === 'stats' || currentTab === 'newcomers') {
                 filterPanel.style.display = 'none';
             } else {
                 filterPanel.style.display = 'block';
@@ -822,10 +823,13 @@
 
             if (currentTab === 'archive') heading.innerText = "Архівний список";
             else if (currentTab === 'stats') heading.innerText = "Статистичні дані";
+            else if (currentTab === 'newcomers') heading.innerText = "Новоприбулі (н/п)";
             else heading.innerText = "Список учнів";
 
-            if (currentTab === 'stats') {
-                renderFullStatsView(container, rawStudentsData.filter(s => s.arhive !== true));
+            if (currentTab === 'stats' || currentTab === 'newcomers') {
+                const activeStudents = rawStudentsData.filter(s => s.arhive !== true);
+                const statsStudents = currentTab === 'newcomers' ? activeStudents.filter(s => s.new === true) : activeStudents;
+                renderFullStatsView(container, statsStudents, currentTab === 'newcomers' ? 'НОВОПРИБУЛІ (н/п)' : 'СТАТИСТИЧНІ ДАНІ');
                 return;
             }
 
@@ -912,13 +916,13 @@
             container.innerHTML = tableHtml;
         }
 
-        function renderFullStatsView(container, activeStudents) {
+        function renderFullStatsView(container, activeStudents, reportTitle = 'СТАТИСТИЧНІ ДАНІ') {
             const order = ['Підготовча', 'Молодша', 'Середня', 'Старша'];
             const groupsList = [...dictionaries.group].sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title));
 
             let html = `
                 <div style="max-width: 950px; margin: 0 auto;">
-                <div class="stats-block-title">СТАТИСТИЧНІ ДАНІ<br>${currentClub?.title || ''}</div>
+                <div class="stats-block-title">${reportTitle}<br>${currentClub?.title || ''}</div>
                 <table class="data-table" style="margin-bottom: 25px;">
                     <thead>
                         <tr><th>Рівень навчання</th><th>Назва групи</th><th>Кількість дітей в групі</th></tr>
@@ -1277,6 +1281,48 @@
                 const a = calculateAge(s.bithday);
                 return a !== null && a <= 6;
             }).length;
+
+            const newcomerStats = active.filter(s => s.new === true);
+            const newcomerGirls = newcomerStats.filter(s => s.sex?.title === 'дівчина');
+            const newcomerBoys = newcomerStats.filter(s => s.sex?.title === 'хлопець');
+            let ngRow = '', nbRow = '', ntRow = '', ngTotal = 0, nbTotal = 0;
+            ageHeaders.forEach(h => {
+                let min = 0, max = 0;
+                if (h === '<= 6') { min = 0; max = 6; }
+                else if (h === '18>=') { min = 18; max = 100; }
+                else { min = parseInt(h); max = parseInt(h); }
+                const g = countByAge(newcomerGirls, min, max), b = countByAge(newcomerBoys, min, max);
+                ngTotal += g; nbTotal += b;
+                ngRow += `<td>${g}</td>`; nbRow += `<td>${b}</td>`; ntRow += `<td>${g + b}</td>`;
+            });
+            const newcomerBirthCounts = pYears.map(y => newcomerStats.filter(s => s.bithday && new Date(s.bithday).getFullYear() === y).length);
+            const newcomerPreschool = age => newcomerStats.filter(s => calculateAge(s.bithday) === age).length;
+            const newcomerPreschoolTotal = newcomerStats.filter(s => { const a = calculateAge(s.bithday); return a !== null && a <= 6; }).length;
+
+            html += `<div class="print-page">
+                <div class="stats-hdr">НОВОПРИБУЛІ (н/п)<br>${currentClub?.title || ''}</div>
+                <table class="print-table">
+                    <thead><tr><th>Рівень навчання</th><th>Назва групи</th><th>Кількість дітей в групі</th></tr></thead>
+                    <tbody>${groupsList.map(g => `<tr><td>${docGroupNames[g.title] || g.title}</td><td>${g.title}</td><td>${newcomerStats.filter(c => c.group_id === g.id).length}</td></tr>`).join('')}
+                    <tr style="font-weight:bold;"><td colspan="2">Всього новоприбулих:</td><td>${newcomerStats.length}</td></tr></tbody>
+                </table>
+                <table class="print-table">
+                    <thead><tr><th>Навчальний заклад (ліцеї, гімназії, ЗДО)</th>${SCHOOL_COLUMNS_CONFIG.map(sc => `<th class="v-th"><div>${sc.title}</div></th>`).join('')}</tr></thead>
+                    <tbody><tr><td><strong>Кількість дітей</strong></td>${SCHOOL_COLUMNS_CONFIG.map(sc => `<td>${getSchoolCount(newcomerStats, sc)}</td>`).join('')}</tr>
+                    <tr style="font-weight:bold;"><td>Всього: ${newcomerStats.length}</td><td colspan="${SCHOOL_COLUMNS_CONFIG.length}"></td></tr></tbody>
+                </table>
+                <table class="print-table">
+                    <thead><tr><th></th>${ageHeaders.map(h => `<th>${h}</th>`).join('')}<th>Всього</th></tr></thead>
+                    <tbody><tr><td><strong>З них дівчат</strong></td>${ngRow}<td><strong>${ngTotal}</strong></td></tr>
+                    <tr><td><strong>З них хлопців</strong></td>${nbRow}<td><strong>${nbTotal}</strong></td></tr>
+                    <tr style="font-weight:bold;"><td>Разом</td>${ntRow}<td>${ngTotal + nbTotal}</td></tr></tbody>
+                </table>
+                <table class="print-table">
+                    <thead><tr><th>Діти ${pYears[0]}р.н</th><th>Діти ${pYears[1]}р.н</th><th>Діти ${pYears[2]}р.н</th><th>Діти ${pYears[3]}р.н</th><th>Всього в т/о</th><th>Повних 6р.</th><th>Повних 5р.</th><th>Повних 4р.</th><th>Всього дітей дошкільного віку</th></tr></thead>
+                    <tbody><tr>${newcomerBirthCounts.map(n => `<td>${n}</td>`).join('')}<td><strong>${newcomerBirthCounts.reduce((a, b) => a + b, 0)}</strong></td>
+                    <td>${newcomerPreschool(6)}</td><td>${newcomerPreschool(5)}</td><td>${newcomerPreschool(4)}</td><td><strong>${newcomerPreschoolTotal}</strong></td></tr></tbody>
+                </table>
+            </div>`;
 
             html += `<div class="print-page">
                 <div class="stats-hdr">СТАТИСТИЧНІ ДАНІ<br>${currentClub?.title || ''}</div>
