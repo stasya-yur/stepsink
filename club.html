@@ -41,7 +41,7 @@
                 <button class="tab-btn" onclick="switchTab('senior', this)">Старша</button>
                 <hr>
                 <button class="tab-btn" onclick="switchTab('stats', this)"><i class="fa-solid fa-chart-pie"></i> Статистичні дані</button>
-                <button class="tab-btn" onclick="switchTab('newcomers', this)"><i class="fa-solid fa-user-plus"></i> Новоприбулі (н/п)</button>
+                <button class="tab-btn" onclick="switchTab('newcomers', this)"><i class="fa-solid fa-user-plus"></i> Новоприбулі</button>
                 <button class="tab-btn" onclick="switchTab('social', this)"><i class="fa-solid fa-hand-holding-heart"></i> Соціально незахищені</button>
                 <button class="tab-btn" onclick="switchTab('oop', this)"><i class="fa-solid fa-child-reaching"></i> ООП</button>
                 <hr>
@@ -56,6 +56,7 @@
                     <i class="fa-solid fa-user-plus"></i> Додати учня
                 </button>
                 <button class="btn btn-secondary" onclick="printDocument()"><i class="fa-solid fa-print"></i> Друк / Зберегти PDF</button>
+                <button class="btn btn-secondary" onclick="printNewcomersDocument()"><i class="fa-solid fa-file-pdf"></i> PDF: новоприбулі</button>
                 <button class="btn btn-success" onclick="exportToExcel()"><i class="fa-solid fa-file-excel"></i> Експортувати в Excel</button>
                 <button class="btn btn-secondary" onclick="clearAllNewFlags()" title="Зняти відмітку «н/п» (Новоприбулі) у всіх учнів поточного гуртка">
                     <i class="fa-solid fa-user-slash"></i> Зняти «н/п» всім
@@ -91,7 +92,7 @@
                         <label><i class="fa-solid fa-filter"></i> Категорія / Статус:</label>
                         <select id="filter-status" onchange="applyFiltersAndSort()">
                             <option value="">Усі учні</option>
-                            <option value="new">Новоприбулі (н/п)</option>
+                            <option value="new">Новоприбулі</option>
                             <option value="social">Соціально незахищені</option>
                             <option value="oop">ООП</option>
                         </select>
@@ -823,13 +824,13 @@
 
             if (currentTab === 'archive') heading.innerText = "Архівний список";
             else if (currentTab === 'stats') heading.innerText = "Статистичні дані";
-            else if (currentTab === 'newcomers') heading.innerText = "Новоприбулі (н/п)";
+            else if (currentTab === 'newcomers') heading.innerText = "Новоприбулі";
             else heading.innerText = "Список учнів";
 
             if (currentTab === 'stats' || currentTab === 'newcomers') {
                 const activeStudents = rawStudentsData.filter(s => s.arhive !== true);
                 const statsStudents = currentTab === 'newcomers' ? activeStudents.filter(s => s.new === true) : activeStudents;
-                renderFullStatsView(container, statsStudents, currentTab === 'newcomers' ? 'НОВОПРИБУЛІ (н/п)' : 'СТАТИСТИЧНІ ДАНІ');
+                renderFullStatsView(container, statsStudents, currentTab === 'newcomers' ? 'НОВОПРИБУЛІ' : 'СТАТИСТИЧНІ ДАНІ');
                 return;
             }
 
@@ -1034,6 +1035,24 @@
                 </tbody>
             </table></div>`;
 
+            if (reportTitle === 'НОВОПРИБУЛІ') {
+                groupsList.forEach(g => {
+                    const groupStudents = sortByAge(activeStudents.filter(s => s.group_id === g.id));
+                    if (!groupStudents.length) return;
+                    html += `<h3 class="stats-block-title">${docGroupNames[g.title] || g.title}</h3>
+                        <table class="data-table" style="margin-bottom: 25px;">
+                            <thead><tr><th>№</th><th>ПІБ</th><th>Вік</th><th>Навчальний заклад</th><th>Стать</th><th>Мати</th><th>Батько</th><th>Домашня адреса</th><th>Категорія</th></tr></thead>
+                            <tbody>${groupStudents.map((s, i) => `<tr>
+                                <td>${i + 1}</td><td>${s.name || ''}</td><td>${calculateAge(s.bithday) || ''}</td>
+                                <td>${orDash(s.school?.title)}</td><td>${orDash(s.sex?.title)}</td>
+                                <td>${orDash([s.mother, s.mother_telephone].filter(x => x && x !== '—').join(' '))}</td>
+                                <td>${orDash([s.father, s.father_telephone].filter(x => x && x !== '—').join(' '))}</td>
+                                <td>${orDash(s.address)}</td><td>${orDash(s.category)}</td>
+                            </tr>`).join('')}</tbody>
+                        </table>`;
+                });
+            }
+
             container.innerHTML = html;
         }
 
@@ -1174,7 +1193,7 @@
             }
         });
 
-        function renderPrintStudentTable(studentsList, titleText, groupTitle = '', docName = '') {
+        function renderPrintStudentTable(studentsList, titleText, groupTitle = '', docName = '', showNewFlag = true) {
             if (!studentsList || studentsList.length === 0) return '';
             const sortedList = sortByAge(studentsList);
 
@@ -1184,7 +1203,7 @@
                 <table class="print-table">
                     <thead>
                         <tr>
-                            <th>№</th><th>ПІБ</th><th>Новоприбулі</th><th>Вік</th>
+                            <th>№</th><th>ПІБ</th>${showNewFlag ? '<th>Новоприбулі</th>' : ''}<th>Вік</th>
                             <th>Навчальний заклад</th><th>Стать</th><th>Група</th>
                             <th>Мати</th><th>Батько</th><th>Домашня адреса</th><th>Категорія</th>
                         </tr>
@@ -1193,7 +1212,7 @@
                         ${sortedList.map((c, i) => `<tr>
                             <td>${i + 1}</td>
                             <td class="left">${c.name || ''}</td>
-                            <td>${c.new ? 'н/п' : ''}</td>
+                            ${showNewFlag ? `<td>${c.new ? 'н/п' : ''}</td>` : ''}
                             <td>${calculateAge(c.bithday) || ''}</td>
                             <td>${c.school?.title || ''}</td>
                             <td>${c.sex?.title || ''}</td>
@@ -1214,8 +1233,9 @@
             </div>`;
         }
 
-        function printDocument() {
-            const active = rawStudentsData.filter(s => s.arhive !== true);
+        function printDocument(newcomersOnly = false) {
+            const activeAll = rawStudentsData.filter(s => s.arhive !== true);
+            const active = newcomersOnly ? activeAll.filter(s => s.new === true) : activeAll;
             const archive = rawStudentsData.filter(s => s.arhive === true);
             const social = active.filter(s => s.socially_vulnerable === true);
             const oop = active.filter(s => s.oop === true);
@@ -1226,13 +1246,15 @@
             const groupsList = [...dictionaries.group].sort((a, b) => order.indexOf(a.title) - order.indexOf(b.title));
 
             let html = '';
-            html += renderPrintStudentTable(active, 'Загальний список учнів гуртка');
+            if (newcomersOnly && !active.length) { alert('Немає новоприбулих для друку'); return; }
+
+            html += renderPrintStudentTable(active, newcomersOnly ? 'Список новоприбулих' : 'Загальний список учнів гуртка', '', '', !newcomersOnly);
 
             groupsList.forEach(g => {
                 const list = active.filter(c => c.group_id === g.id);
                 const docName = docGroupNames[g.title] || g.title;
                 if (list.length) {
-                    html += renderPrintStudentTable(list, `Група: ${g.title}`, g.title, docName);
+                    html += renderPrintStudentTable(list, `Група: ${g.title}`, g.title, docName, !newcomersOnly);
                 }
             });
 
@@ -1282,7 +1304,7 @@
                 return a !== null && a <= 6;
             }).length;
 
-            const newcomerStats = active.filter(s => s.new === true);
+            const newcomerStats = newcomersOnly ? active : active.filter(s => s.new === true);
             const newcomerGirls = newcomerStats.filter(s => s.sex?.title === 'дівчина');
             const newcomerBoys = newcomerStats.filter(s => s.sex?.title === 'хлопець');
             let ngRow = '', nbRow = '', ntRow = '', ngTotal = 0, nbTotal = 0;
@@ -1299,8 +1321,8 @@
             const newcomerPreschool = age => newcomerStats.filter(s => calculateAge(s.bithday) === age).length;
             const newcomerPreschoolTotal = newcomerStats.filter(s => { const a = calculateAge(s.bithday); return a !== null && a <= 6; }).length;
 
-            html += `<div class="print-page">
-                <div class="stats-hdr">НОВОПРИБУЛІ (н/п)<br>${currentClub?.title || ''}</div>
+            if (!newcomersOnly) html += `<div class="print-page">
+                <div class="stats-hdr">НОВОПРИБУЛІ<br>${currentClub?.title || ''}</div>
                 <table class="print-table">
                     <thead><tr><th>Рівень навчання</th><th>Назва групи</th><th>Кількість дітей в групі</th></tr></thead>
                     <tbody>${groupsList.map(g => `<tr><td>${docGroupNames[g.title] || g.title}</td><td>${g.title}</td><td>${newcomerStats.filter(c => c.group_id === g.id).length}</td></tr>`).join('')}
@@ -1325,7 +1347,7 @@
             </div>`;
 
             html += `<div class="print-page">
-                <div class="stats-hdr">СТАТИСТИЧНІ ДАНІ<br>${currentClub?.title || ''}</div>
+                <div class="stats-hdr">${newcomersOnly ? 'НОВОПРИБУЛІ' : 'СТАТИСТИЧНІ ДАНІ'}<br>${currentClub?.title || ''}</div>
                 <table class="print-table">
                     <thead><tr><th>Рівень навчання</th><th>Назва групи</th><th>Кількість дітей в групі</th></tr></thead>
                     <tbody>
@@ -1335,7 +1357,7 @@
                             <td>${active.filter(c => c.group_id === g.id).length}</td>
                         </tr>`).join('')}
                         <tr style="font-weight:bold;">
-                            <td colspan="2">Всього дітей в гуртку:</td>
+                            <td colspan="2">${newcomersOnly ? 'Всього новоприбулих:' : 'Всього дітей в гуртку:'}</td>
                             <td>${active.length}</td>
                         </tr>
                     </tbody>
@@ -1387,12 +1409,18 @@
                 </table>
             </div>`;
 
-            html += renderPrintStudentTable(social, 'Соціально незахищені категорії');
-            html += renderPrintStudentTable(oop, 'Особи з особливими освітніми потребами (ООП)');
-            html += renderPrintStudentTable(archive, 'Архівний список');
+            if (!newcomersOnly) {
+                html += renderPrintStudentTable(social, 'Соціально незахищені категорії');
+                html += renderPrintStudentTable(oop, 'Особи з особливими освітніми потребами (ООП)');
+                html += renderPrintStudentTable(archive, 'Архівний список');
+            }
 
             document.getElementById('print-container').innerHTML = html;
             window.print();
+        }
+
+        function printNewcomersDocument() {
+            printDocument(true);
         }
 
         // ===================== Інтегрована функція Експорту в Excel =====================
